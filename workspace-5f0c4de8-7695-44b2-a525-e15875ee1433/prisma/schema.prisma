@@ -1,0 +1,264 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  role      UserRole @default(CONTROLLER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  decisions Decision[]
+}
+
+model Post {
+  id        String   @id @default(cuid())
+  title     String
+  content   String?
+  published Boolean  @default(false)
+  authorId  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum TrainType {
+  EXPRESS
+  PASSENGER
+  FREIGHT
+  SUBURBAN
+  SPECIAL
+  MAINTENANCE
+}
+
+enum TrainPriority {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum TrainStatus {
+  SCHEDULED
+  RUNNING
+  DELAYED
+  CANCELLED
+  COMPLETED
+}
+
+enum SignalStatus {
+  GREEN
+  YELLOW
+  RED
+  DOUBLE_YELLOW
+}
+
+enum TrackStatus {
+  AVAILABLE
+  OCCUPIED
+  MAINTENANCE
+  BLOCKED
+}
+
+enum PlatformStatus {
+  AVAILABLE
+  OCCUPIED
+  MAINTENANCE
+}
+
+enum DecisionType {
+  PROCEED
+  HALT
+  REROUTE
+  PRIORITY_CHANGE
+  SCHEDULE_ADJUSTMENT
+}
+
+model Train {
+  id              String        @id @default(cuid())
+  trainNumber     String        @unique
+  name            String?
+  type            TrainType
+  priority        TrainPriority
+  status          TrainStatus
+  currentLocation String?
+  speed           Float?        // in km/h
+  delay           Int?          // in minutes
+  capacity        Int?
+  load            Int?          // current load
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  schedules       Schedule[]
+  decisions       Decision[]
+  routes          Route[]
+}
+
+model Station {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  location    String?
+  latitude    Float?
+  longitude   Float?
+  platformCount Int    @default(1)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  fromTracks  Track[]  @relation("TrackFrom")
+  toTracks    Track[]  @relation("TrackTo")
+  platforms   Platform[]
+  schedules   Schedule[]
+  routes      Route[]
+}
+
+model Track {
+  id          String      @id @default(cuid())
+  name        String
+  length      Float       // in km
+  capacity    Int         @default(1)
+  status      TrackStatus @default(AVAILABLE)
+  fromStation String
+  toStation   String
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  from        Station     @relation("TrackFrom", fields: [fromStation], references: [id])
+  to          Station     @relation("TrackTo", fields: [toStation], references: [id])
+  signals     Signal[]
+  routes      Route[]
+  schedules   Schedule[]
+  trackRoutes TrackRoute[]
+  maintenanceBlocks MaintenanceBlock[]
+}
+
+model Signal {
+  id          String       @id @default(cuid())
+  name        String
+  status      SignalStatus @default(RED)
+  position    Float        // position along track in km
+  trackId     String
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  track       Track        @relation(fields: [trackId], references: [id])
+}
+
+model Platform {
+  id          String         @id @default(cuid())
+  number      Int
+  status      PlatformStatus @default(AVAILABLE)
+  length      Float?         // in meters
+  stationId   String
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  station     Station        @relation(fields: [stationId], references: [id])
+  schedules   Schedule[]
+}
+
+model Schedule {
+  id              String     @id @default(cuid())
+  trainId         String
+  stationId       String
+  departureTime   DateTime
+  arrivalTime     DateTime
+  actualDeparture DateTime?
+  actualArrival   DateTime?
+  platformId      String?
+  trackId         String?
+  status          TrainStatus @default(SCHEDULED)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  train           Train      @relation(fields: [trainId], references: [id])
+  station         Station    @relation(fields: [stationId], references: [id])
+  platform        Platform?  @relation(fields: [platformId], references: [id])
+  track           Track?     @relation(fields: [trackId], references: [id])
+}
+
+model Route {
+  id          String   @id @default(cuid())
+  name        String
+  trainId     String?
+  stationId   String?
+  trackId     String?
+  isActive    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  train       Train?   @relation(fields: [trainId], references: [id])
+  station     Station? @relation(fields: [stationId], references: [id])
+  track       Track?   @relation(fields: [trackId], references: [id])
+  trackRoutes TrackRoute[]
+}
+
+model TrackRoute {
+  id       String @id @default(cuid())
+  routeId  String
+  trackId  String
+  sequence Int
+  createdAt DateTime @default(now())
+
+  route    Route  @relation(fields: [routeId], references: [id])
+  track    Track  @relation(fields: [trackId], references: [id])
+}
+
+model Decision {
+  id          String       @id @default(cuid())
+  trainId     String
+  controllerId String
+  type        DecisionType
+  reason      String?
+  recommendation String?
+  confidence   Float?       // AI confidence score
+  isAccepted  Boolean      @default(false)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  train       Train        @relation(fields: [trainId], references: [id])
+  controller  User         @relation(fields: [controllerId], references: [id])
+}
+
+model MaintenanceBlock {
+  id          String   @id @default(cuid())
+  trackId     String
+  startTime   DateTime
+  endTime     DateTime
+  reason      String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  track       Track    @relation(fields: [trackId], references: [id])
+}
+
+model PerformanceMetrics {
+  id              String   @id @default(cuid())
+  date            DateTime @default(now())
+  totalTrains     Int      @default(0)
+  onTimeTrains    Int      @default(0)
+  delayedTrains   Int      @default(0)
+  cancelledTrains Int      @default(0)
+  averageDelay    Float    @default(0)
+  throughput      Float    @default(0)
+  utilization     Float    @default(0)
+  createdAt       DateTime @default(now())
+}
+
+enum UserRole {
+  ADMIN
+  CONTROLLER
+  OPERATOR
+  VIEWER
+}
